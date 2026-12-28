@@ -43,7 +43,7 @@ main{width:min(100vw,calc((100svh - 48px) * .76923))}
   #stick{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom))}
 }
 </style>
-<main><div id="hud"></div><section id="result"><h1 id="result-title">Hanabi · ผีป่วนลานพลุ</h1><p id="summary">ตอนพลุสว่าง ยิงผีเพื่อเพิ่ม HP<br>พอฟ้ามืด วิ่งหนีให้รอดจนพลุกลับมา</p><button id="start">เริ่มเกม</button><h2>Scoreboard</h2><ol id="scores"></ol></section><canvas id="scene" width="800" height="1040" aria-label="พลุ ASCII เหนือลานชมพลุ เดินด้วย WASD ปุ่มลูกศร หรือแตะจุดหมายบนลาน"></canvas>
+<main><div id="hud"></div><section id="result"><h1 id="result-title">Hanabi · ผีป่วนลานพลุ</h1><p id="summary">ตอนพลุสว่าง ยิงผีเพื่อเพิ่ม HP<br>พอฟ้ามืด ผีมาทีละสามตัว<br>ผีใหม่ปลดล็อกทุก 5 ตัวที่ยิงได้ หรือทุก 5 วินาที</p><button id="start">เริ่มเกม</button><h2>Scoreboard</h2><ol id="scores"></ol></section><canvas id="scene" width="800" height="1040" aria-label="พลุ ASCII เหนือลานชมพลุ เดินด้วย WASD ปุ่มลูกศร หรือแตะจุดหมายบนลาน"></canvas>
 <div id="boo" aria-hidden="true"><img alt=""></div><footer><a id="back" href="../index.html">เมนูเกม</a><div id="stick" role="group" aria-label="จอยเดิน"><b></b></div><span>WASD / ลูกศร · แตะพื้นเพื่อเดิน</span><button id="fire">ยิง · Space</button><button id="pause">พักเกม</button></footer></main>
 <script>
 'use strict';
@@ -309,7 +309,7 @@ function drawShell(shell,age){
 }
 
 const worldWidth=3260;
-const walker={x:405,y:920,heading:1,step:0};
+const walker={x:405,y:920,heading:1,step:0,vx:0,vy:0};
 const keys=new Set();
 let camera=45, destination=null; const stickAxis={x:0,y:0};
 const lanterns=[];
@@ -334,6 +334,7 @@ addEventListener('keydown',event=>{
 addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
 addEventListener('blur',()=>keys.clear());
 function moveWalker(dt) {
+  const previousX=walker.x, previousY=walker.y;
   let vx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
   let vy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
   if(stickAxis.x||stickAxis.y){vx=stickAxis.x;vy=stickAxis.y;destination=null;}
@@ -351,6 +352,8 @@ function moveWalker(dt) {
     if(Math.abs(vx)>.2) walker.heading=Math.sign(vx);
     walker.step+=dt*13;
   } else walker.step=0;
+  walker.vx=dt>0?clamp((walker.x-previousX)/dt,-210,210):0;
+  walker.vy=dt>0?clamp((walker.y-previousY)/dt,-110,110):0;
   camera+=(clamp(walker.x-360,0,worldWidth-W)-camera)*(1-Math.exp(-7*dt));
 }
 function festival(lights) {
@@ -526,6 +529,7 @@ const list=document.querySelector('#scores');
 const storageKey='hanabi-ghost-survival-v1';
 let scores=[], ghosts=[], effects=[], hp=3, kills=0, round=1;
 let state='ready', bright=true, nextSpawn=0, nextShot=0, shotHeld=false;
+let ghostLevel=1, pendingKinds=[];
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');
   if(Array.isArray(saved)) scores=saved.filter(row=>Number.isFinite(row.seconds)&&Number.isFinite(row.kills)).slice(0,10);
@@ -539,8 +543,9 @@ function showScores(){
 }
 function startGame(){
   time=0; hp=3; kills=0; round=1; bright=true; nextSpawn=0; nextShot=0;
+  ghostLevel=1;pendingKinds=[];
   state='running'; playing=true; lastBoo=-Infinity; boo.classList.remove('pop'); ghosts=[]; effects=[]; destination=null;
-  walker.x=405;walker.y=920;camera=45;shotHeld=false;panel.hidden=true;
+  walker.x=405;walker.y=920;walker.vx=0;walker.vy=0;camera=45;shotHeld=false;panel.hidden=true;
   syncButton();updateHUD();
 }
 function finishGame(){
@@ -554,15 +559,16 @@ function finishGame(){
   document.querySelector('#summary').textContent=`รอด ${time.toFixed(1)} วินาที · ยิงผี ${kills} ตัว${saved?'':' · เบราว์เซอร์ปิดการบันทึกถาวร'}`;
   showScores();panel.hidden=false;syncButton();updateHUD();
 }
-function spawnGhost(ambush=false){
-  let side=ambush?walker.heading:random()<.5?-1:1;
-  const distance=ambush?125+random()*80:150+random()*180;
+function spawnGhost(kind){
+  const interceptor=!bright&&kind>=2;
+  let side=interceptor?walker.heading:random()<.5?-1:1;
+  const distance=interceptor?134+random()*105:155+random()*177;
   if(walker.x+side*distance<24||walker.x+side*distance>worldWidth-24) side*=-1;
   const x=clamp(walker.x+side*distance,24,worldWidth-24);
   ghosts.push({
-    x,y:ambush?clamp(walker.y+(random()-.5)*55,880,1007):883+random()*122,
-    kind:Math.floor(random()*4),phase:random()*6.3,speed:91+random()*43,
-    trick:ambush||random()<.36,tell:0,dash:0,aimX:0,aimY:0,readyAt:time+.65+random()*.55
+    x,y:interceptor?clamp(walker.y+(random()-.5)*70,880,1007):883+random()*122,
+    kind,phase:random()*6.3,speed:86+kind*14+random()*28,
+    tell:0,dash:0,aimX:0,aimY:0,blinkTarget:null,readyAt:time+.7+random()*.6
   });
 }
 function shoot(point){
@@ -583,7 +589,7 @@ function shoot(point){
 function updateHUD(){
   const left=(bright?brightSeconds:roundLength)-time%roundLength;
   const message=state==='over'?'จบเกม':state==='ready'?'พร้อมเข้าลาน':!playing?'พักเกม':bright?'พลุสว่าง · ยิงผี':'ฟ้ามืด · วิ่งหนี!';
-  const text=`HP ${hp}   ·   รอบ ${round}   ·   ${message} ${Math.ceil(left)} วิ`;
+  const text=`HP ${hp} · ผี Lv.${ghostLevel}/4 · ${message} ${Math.ceil(left)} วิ`;
   if(hud.textContent!==text) hud.textContent=text;
   hud.classList.toggle('danger',!bright);
   const disabled=state!=='running'||!playing||!bright;
@@ -594,16 +600,22 @@ function updateGame(dt){
   const newBright=time%roundLength<brightSeconds;
   if(bright!==newBright||round!==newRound){
     bright=newBright;round=newRound;
-    spawnGhost();spawnGhost();
-    if(!bright) for(let i=0;i<Math.min(round+3,12);i++) spawnGhost(i%2===0);
-    else for(const ghost of ghosts){ghost.tell=0;ghost.dash=0;}
-  }
-  const limit=Math.min(10+round*6,105);
-  if(time>=nextSpawn){
-    if(ghosts.length<limit) spawnGhost(!bright&&random()<.42);
-    nextSpawn=time+(bright?1.22:.43)/(1+(round-1)*.18);
+    if(bright) for(const ghost of ghosts){
+      ghost.tell=0;ghost.dash=0;ghost.blinkTarget=null;ghost.readyAt=time+.8;
+    }
   }
   if(shotHeld) shoot();
+  const milestones=Math.floor(Math.max(kills,time)/5);
+  const unlocked=Math.min(4,1+milestones);
+  while(ghostLevel<unlocked){pendingKinds.push(ghostLevel);ghostLevel++;}
+  const limit=Math.min(25+milestones*5,105);
+  if(time>=nextSpawn){
+    const waveSize=bright?1:3;
+    if(ghosts.length+waveSize<=limit){
+      for(let i=0;i<waveSize;i++) spawnGhost(pendingKinds.shift()??Math.floor(random()*ghostLevel));
+    }
+    nextSpawn=time+Math.max(.50,1.28/(1+milestones*.10));
+  }
   for(let i=ghosts.length-1;i>=0;i--){
     const ghost=ghosts[i];
     const dx=walker.x-ghost.x,dy=walker.y-ghost.y;
@@ -612,7 +624,7 @@ function updateGame(dt){
     const speed=ghost.speed*(bright?1.10:1+Math.min((round-1)*.13,.93));
     let vx=dx/distance*direction*speed;
     let vy=dy/distance*direction*speed*.67+Math.sin(time*3+ghost.phase)*13;
-    if(!bright&&ghost.trick){
+    if(!bright&&ghost.kind===1){
       if(ghost.tell>0){
         vx=0;vy=0;
         ghost.tell-=dt;
@@ -627,6 +639,30 @@ function updateGame(dt){
         if(ghost.dash<=0) ghost.readyAt=time+1.25;
       }else if(time>=ghost.readyAt&&distance>25&&distance<152){
         ghost.tell=.46;
+        vx=0;vy=0;
+      }
+    }
+    if(!bright&&ghost.kind===2){
+      const leadX=clamp(walker.x+walker.vx*.70,25,worldWidth-25)-ghost.x;
+      const leadY=clamp(walker.y+walker.vy*.70,875,1010)-ghost.y;
+      const leadDistance=Math.max(1,Math.hypot(leadX,leadY));
+      vx=leadX/leadDistance*speed;
+      vy=leadY/leadDistance*speed*.85;
+    }
+    if(!bright&&ghost.kind===3){
+      if(ghost.blinkTarget){
+        vx=0;vy=0;
+        ghost.tell-=dt;
+        if(ghost.tell<=0){
+          ghost.x=ghost.blinkTarget.x;
+          ghost.y=ghost.blinkTarget.y;
+          ghost.blinkTarget=null;
+          ghost.readyAt=time+2.4;
+        }
+      }else if(time>=ghost.readyAt&&distance>64&&distance<290){
+        const side=walker.x+walker.heading*89<25||walker.x+walker.heading*89>worldWidth-25?-walker.heading:walker.heading;
+        ghost.blinkTarget={x:walker.x+side*89,y:clamp(walker.y+walker.vy*.38,880,1008)};
+        ghost.tell=.55;
         vx=0;vy=0;
       }
     }
@@ -825,6 +861,12 @@ function drawGhosts(){
   ctx.font='13px monospace';
   for(const ghost of ghosts){
     const x=ghost.x-camera,y=ghost.y+Math.sin(time*6+ghost.phase)*3;
+    if(ghost.blinkTarget){
+      const mark=ghost.blinkTarget;
+      halo(mark.x-camera,mark.y-6,24,265,.33);
+      ctx.strokeStyle='#dfb6ff';ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.ellipse(mark.x-camera,mark.y,15,5,0,0,Math.PI*2);ctx.stroke();
+    }
     if(x<-30||x>W+30) continue;
     const windingUp=!bright&&ghost.tell>0;
     const rushing=!bright&&ghost.dash>0;
