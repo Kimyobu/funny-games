@@ -44,7 +44,7 @@ main{width:min(100vw,calc((100svh - 48px) * .76923))}
 }
 </style>
 <main><div id="hud"></div><section id="result"><h1 id="result-title">Hanabi · ผีป่วนลานพลุ</h1><p id="summary">ตอนพลุสว่าง ยิงผีเพื่อเพิ่ม HP<br>พอฟ้ามืด ผีมาทีละสามตัว<br>ผีใหม่ปลดล็อกทุก 5 ตัวที่ยิงได้ หรือทุก 5 วินาที</p><button id="start">เริ่มเกม</button><h2>Scoreboard</h2><ol id="scores"></ol></section><canvas id="scene" width="800" height="1040" aria-label="พลุ ASCII เหนือลานชมพลุ เดินด้วย WASD ปุ่มลูกศร หรือแตะจุดหมายบนลาน"></canvas>
-<div id="boo" aria-hidden="true"><img alt=""></div><footer><a id="back" href="../index.html">เมนูเกม</a><div id="stick" role="group" aria-label="จอยเดิน"><b></b></div><span>WASD / ลูกศร · แตะพื้นเพื่อเดิน</span><button id="fire">ยิง · Space</button><button id="pause">พักเกม</button></footer></main>
+<div id="boo" aria-hidden="true"><img alt=""></div><footer><a id="back" href="../index.html">เมนูเกม</a><div id="stick" role="group" aria-label="จอยเดิน"><b></b></div><span>WASD / ลูกศร · แตะพื้นเพื่อเดิน</span><button id="fire">ยิง · Space</button><button id="audio-toggle" type="button" aria-pressed="false">ปิดเสียง</button><button id="pause">พักเกม</button></footer></main>
 <script>
 'use strict';
 const canvas = document.querySelector('#scene');
@@ -495,7 +495,11 @@ function tick(now) {
   if(nextFrame===null || now>=nextFrame-0.5){
     const drawStart=performance.now();
     const dt=last===null?0:Math.min((now-last)/1000,.10);
-    if(playing&&state==="running"){ worldTime+=dt; moveWalker(dt); time+=dt; updateGame(dt); }
+    if(playing&&state==="running"){
+      const before=time;
+      worldTime+=dt;moveWalker(dt);time+=dt;updateGame(dt);
+      if(state==='running') soundFireworks(before,time);
+    }
 
 
     draw();
@@ -514,7 +518,12 @@ function tick(now) {
   }
   requestAnimationFrame(tick);
 }
-pause.addEventListener('click',()=>{if(state==='running'){playing=!playing;syncButton();updateHUD();}});
+pause.addEventListener('click',()=>{
+  if(state!=='running') return;
+  playing=!playing;
+  if(playing) unlockAudio(); else stopSounds();
+  syncButton();updateHUD();
+});
 canvas.addEventListener('pointerdown',event=>{
   const rect=canvas.getBoundingClientRect();
   const x=(event.clientX-rect.left)*W/rect.width;
@@ -542,6 +551,7 @@ function showScores(){
   }));
 }
 function startGame(){
+  stopSounds();unlockAudio();
   time=0; hp=3; kills=0; round=1; bright=true; nextSpawn=0; nextShot=0;
   ghostLevel=1;pendingKinds=[];
   state='running'; playing=true; lastBoo=-Infinity; boo.classList.remove('pop'); ghosts=[]; effects=[]; destination=null;
@@ -584,6 +594,7 @@ function shoot(point){
   const hit=target&&(!point||best<45);
   const end=hit?{x:target.x,y:target.y-13}:point||{x:walker.x+walker.heading*240,y:walker.y-13};
   effects.push({from:{x:walker.x+walker.heading*12,y:walker.y-12},end,at:time,hit});
+  playSound('shot',hit?'hit':'shot',.64);
   if(hit){ghosts.splice(ghosts.indexOf(target),1);hp++;kills++;}
 }
 function updateHUD(){
@@ -822,6 +833,7 @@ function showBoo(kind=0){
   lastBoo=time;
   booImage.src=ghostFaces[kind];
   boo.classList.add('pop');
+  playSound('scare','scare'+kind,.78);
 }
 boo.addEventListener('animationend',event=>{
   if(event.target===boo) boo.classList.remove('pop');
@@ -854,7 +866,7 @@ for(const event of ['pointerup','pointercancel','lostpointercapture']){
 addEventListener('blur',releaseStick);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&state==='running'){
-    playing=false;shotHeld=false;releaseStick();syncButton();updateHUD();
+    playing=false;shotHeld=false;releaseStick();stopSounds();syncButton();updateHUD();
   }
 });
 function drawGhosts(){
@@ -909,6 +921,136 @@ addEventListener('keydown',event=>{
 addEventListener('keyup',event=>{if(event.code==='Space') shotHeld=false;});
 addEventListener('blur',()=>shotHeld=false);
 showScores();updateHUD();
+
+const audioButton=document.querySelector('#audio-toggle');
+const audioRecipes={
+  shot:[.16,(t,n)=>{
+    const zap=sweep(t,1720,240,.028);
+    return (.58*Math.exp(-31*t)*zap+.42*Math.exp(-66*t)*n.grit)*attack(t,.002);
+  }],
+  hit:[.24,(t,n)=>{
+    const zap=.56*Math.exp(-34*t)*sweep(t,1630,230,.024)+.26*Math.exp(-72*t)*n.grit;
+    const chime=t>.06?.28*Math.exp(-16*(t-.06))*sweep(t-.06,740,1080,.036)*attack(t-.06,.005):0;
+    return (zap+chime)*attack(t,.002);
+  }],
+  firework:[.56,(t,n)=>{
+    const crack=.7*Math.exp(-54*t)*n.grit;
+    const boom=.64*Math.exp(-8*t)*sweep(t,102,39,.079);
+    const tail=.72*Math.exp(-8*t)*n.soft;
+    return (crack+boom+tail)*attack(t,.003);
+  }],
+  scare0:[.36,(t,n)=>{
+    const breath=n.soft*(.6+.4*Math.sin(78*t));
+    return (.76*breath+.38*sweep(t,476,136,.085)+.33*Math.exp(-22*t)*n.grit)*attack(t,.012)*Math.exp(-6*t);
+  }],
+  scare1:[.41,(t,n)=>{
+    const scrape=sweep(t,1360,285,.077)*sweep(t,181,91,.14);
+    return (.63*scrape+.28*n.grit+.36*sweep(t,194,59,.045))*attack(t,.007)*Math.exp(-5.5*t);
+  }],
+  scare2:[.44,(t,n)=>{
+    const flutter=.36+.64*(Math.sin(103*t)**2);
+    const snap=.62*Math.exp(-49*t)*n.grit;
+    const shriek=.39*sweep(t,625,1585,.14)+.27*sweep(t,814,1040,.11);
+    return (snap+flutter*(shriek+.45*n.soft))*attack(t,.003)*Math.exp(-4.4*t);
+  }],
+  scare3:[.51,(t,n)=>{
+    const thud=.68*sweep(t,116,37,.084)+.28*n.bass;
+    const rasp=.49*sweep(t,870,185,.12)*sweep(t,149,58,.07);
+    return (thud+rasp+.27*n.grit)*attack(t,.009)*Math.exp(-4.6*t);
+  }]
+};
+const attack=(time,duration)=>Math.min(1,time/duration);
+function sweep(t,from,to,curve){
+  return Math.sin(2*Math.PI*(to*t+(from-to)*curve*(1-Math.exp(-t/curve))));
+}
+function makeSound(context,name,recipe){
+  const [duration,sample]=recipe;
+  const rate=22050;
+  const buffer=context.createBuffer(1,Math.round(rate*duration),rate);
+  const data=buffer.getChannelData(0);
+  const rng=randomSource(971+name.charCodeAt(name.length-1)*109);
+  const noise={soft:0,bass:0,grit:0};
+  let peak=0;
+  for(let i=0;i<data.length;i++){
+    const t=i/rate;
+    const white=2*rng()-1;
+    noise.soft+=(white-noise.soft)*.20;
+    noise.bass+=(white-noise.bass)*.052;
+    noise.grit=white-noise.soft;
+    data[i]=sample(t,noise)*attack(duration-t,.033);
+    peak=Math.max(peak,Math.abs(data[i]));
+  }
+  if(peak>0) for(let i=0;i<data.length;i++) data[i]*=.72/peak;
+  return buffer;
+}
+let audioMuted=false;
+try{audioMuted=localStorage.getItem('hanabi-muted')==='1';}catch{}
+let audioContext=null,audioMaster=null;
+const audioBuffers=new Map(),audioSources=new Map();
+function unlockAudio(){
+  if(audioMuted) return;
+  try{
+    if(!audioContext){
+      const AudioEngine=window.AudioContext||window.webkitAudioContext;
+      if(!AudioEngine) return;
+      audioContext=new AudioEngine();
+      audioMaster=audioContext.createGain();
+      audioMaster.gain.value=.54;
+      audioMaster.connect(audioContext.destination);
+      for(const [name,recipe] of Object.entries(audioRecipes)){
+        audioBuffers.set(name,makeSound(audioContext,name,recipe));
+      }
+    }
+    if(audioContext.state!=='running') audioContext.resume().catch(()=>{});
+  }catch{}
+}
+function stopSound(channel){
+  const source=audioSources.get(channel);
+  if(!source) return;
+  audioSources.delete(channel);
+  source.stop();
+}
+function stopSounds(){
+  for(const channel of audioSources.keys()) stopSound(channel);
+}
+function playSound(channel,name,volume){
+  if(audioMuted||audioContext?.state!=='running'||!audioBuffers.has(name)) return;
+  if(audioSources.has('scare')) return;
+  if(channel==='scare') stopSounds();
+  const source=audioContext.createBufferSource();
+  const volumeNode=audioContext.createGain();
+  source.buffer=audioBuffers.get(name);
+  volumeNode.gain.value=volume;
+  source.connect(volumeNode);
+  volumeNode.connect(audioMaster);
+  source.onended=()=>{
+    if(audioSources.get(channel)===source) audioSources.delete(channel);
+    source.disconnect();volumeNode.disconnect();
+  };
+  stopSound(channel);
+  audioSources.set(channel,source);
+  source.start();
+}
+function soundFireworks(before,after){
+  let size=0;
+  const cycle=Math.floor(after/roundLength)*roundLength;
+  for(const shell of score){
+    const burst=cycle+shell.at;
+    if(before<burst&&burst<=after) size=Math.max(size,shell.size);
+  }
+  if(size) playSound('firework','firework',.26+size*.0015);
+}
+function syncAudioButton(){
+  audioButton.textContent=audioMuted?'เปิดเสียง':'ปิดเสียง';
+  audioButton.setAttribute('aria-pressed',String(audioMuted));
+}
+audioButton.addEventListener('click',()=>{
+  audioMuted=!audioMuted;
+  try{localStorage.setItem('hanabi-muted',audioMuted?'1':'0');}catch{}
+  if(audioMuted) stopSounds(); else unlockAudio();
+  syncAudioButton();
+});
+syncAudioButton();
 
 playing=false;syncButton();draw();requestAnimationFrame(tick);
 </script>
