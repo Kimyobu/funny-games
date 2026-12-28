@@ -20,10 +20,13 @@ body{min-height:100svh;padding-bottom:env(safe-area-inset-bottom)}
 main{width:min(100vw,calc((100svh - 48px) * .76923))}
 #back{color:#dac6a8;text-decoration:none}
 #stick{display:none}
-#boo{display:none;position:absolute;z-index:3;left:50%;top:50%;width:clamp(90px,32%,235px);image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 6px 18px #000d);transform:translate(-50%,-54%);opacity:.94}
+#boo{display:none;position:fixed;z-index:3;inset:0;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 50% 44%,#261221c9,#030308f7 75%)}
+#boo img{position:absolute;left:50%;top:45%;width:max(108vw,100svh);max-width:none;image-rendering:pixelated;filter:drop-shadow(0 6px 28px #000d);transform:translate(-50%,-32%)}
 #boo.pop{display:block;animation:boo .32s ease-out both}
-@keyframes boo{0%{transform:translate(-50%,-48%) scale(.8);opacity:.9}25%,57%{transform:translate(-50%,-54%) scale(1);opacity:.96}100%{transform:translate(-50%,-51%) scale(.97);opacity:0}}
-@media(prefers-reduced-motion:reduce){#boo.pop{animation:boo-still .32s linear both}@keyframes boo-still{0%,70%{opacity:.9}100%{opacity:0}}}
+#boo.pop img{animation:boo-lunge .32s ease-out both}
+@keyframes boo{0%,65%{opacity:1}100%{opacity:0}}
+@keyframes boo-lunge{0%{transform:translate(-50%,-29%) scale(.72)}25%,100%{transform:translate(-50%,-32%) scale(1)}}
+@media(prefers-reduced-motion:reduce){#boo.pop img{animation:none}}
 @media(pointer:coarse){
   main{width:min(100vw,calc((100svh - 126px) * .76923))}
   footer{height:120px;gap:9px;justify-content:space-around;padding:4px 8px}
@@ -41,7 +44,7 @@ main{width:min(100vw,calc((100svh - 48px) * .76923))}
 }
 </style>
 <main><div id="hud"></div><section id="result"><h1 id="result-title">Hanabi · ผีป่วนลานพลุ</h1><p id="summary">ตอนพลุสว่าง ยิงผีเพื่อเพิ่ม HP<br>พอฟ้ามืด วิ่งหนีให้รอดจนพลุกลับมา</p><button id="start">เริ่มเกม</button><h2>Scoreboard</h2><ol id="scores"></ol></section><canvas id="scene" width="800" height="1040" aria-label="พลุ ASCII เหนือลานชมพลุ เดินด้วย WASD ปุ่มลูกศร หรือแตะจุดหมายบนลาน"></canvas>
-<img id="boo" alt="" aria-hidden="true"><footer><a id="back" href="../index.html">เมนูเกม</a><div id="stick" role="group" aria-label="จอยเดิน"><b></b></div><span>WASD / ลูกศร · แตะพื้นเพื่อเดิน</span><button id="fire">ยิง · Space</button><button id="pause">พักเกม</button></footer></main>
+<div id="boo" aria-hidden="true"><img alt=""></div><footer><a id="back" href="../index.html">เมนูเกม</a><div id="stick" role="group" aria-label="จอยเดิน"><b></b></div><span>WASD / ลูกศร · แตะพื้นเพื่อเดิน</span><button id="fire">ยิง · Space</button><button id="pause">พักเกม</button></footer></main>
 <script>
 'use strict';
 const canvas = document.querySelector('#scene');
@@ -669,14 +672,16 @@ function makeGhostSprite(){
 }
 const ghostSprite=makeGhostSprite();
 const boo=document.querySelector('#boo');
-boo.src=ghostSprite.toDataURL();
+boo.querySelector('img').src=ghostSprite.toDataURL();
 let lastBoo=-Infinity;
 function showBoo(){
   if(time-lastBoo<.67) return;
   lastBoo=time;
   boo.classList.add('pop');
 }
-boo.addEventListener('animationend',()=>boo.classList.remove('pop'));
+boo.addEventListener('animationend',event=>{
+  if(event.target===boo) boo.classList.remove('pop');
+});
 const stick=document.querySelector('#stick');
 const knob=stick.querySelector('b');
 let stickPointer=null;
