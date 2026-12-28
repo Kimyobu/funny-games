@@ -561,7 +561,7 @@ function spawnGhost(ambush=false){
   const x=clamp(walker.x+side*distance,24,worldWidth-24);
   ghosts.push({
     x,y:ambush?clamp(walker.y+(random()-.5)*55,880,1007):883+random()*122,
-    phase:random()*6.3,speed:91+random()*43,
+    kind:Math.floor(random()*4),phase:random()*6.3,speed:91+random()*43,
     trick:ambush||random()<.36,tell:0,dash:0,aimX:0,aimY:0,readyAt:time+.65+random()*.55
   });
 }
@@ -633,7 +633,7 @@ function updateGame(dt){
     ghost.x=clamp(ghost.x+vx*dt,19,worldWidth-19);
     ghost.y=clamp(ghost.y+vy*dt,875,1010);
     if(!bright&&Math.abs(walker.x-ghost.x)<18&&Math.abs(walker.y-ghost.y)<12){
-      ghosts.splice(i,1); hp--; showBoo();
+      ghosts.splice(i,1); hp--; showBoo(ghost.kind);
       effects.push({end:{x:walker.x,y:walker.y-18},at:time,damage:true});
       if(hp===0){finishGame();break;}
     }
@@ -641,7 +641,110 @@ function updateGame(dt){
   effects=effects.filter(effect=>time-effect.at<.42);
   updateHUD();
 }
-function makeGhostSprite(){
+const ghostKinds=[
+  {robe:['#62677e','#eeeaf7','#777c98'],hair:'#0b0b13',trim:'#252531',aura:275,skin:'#c6bac9'},
+  {robe:['#470c20','#cb3141','#681328'],hair:'#1a0b13',trim:'#622133',aura:348,skin:'#e4ac99'},
+  {robe:['#214f52','#a7c9ab','#39695a'],hair:'#142820',trim:'#36564a',aura:137,skin:'#acc5a5'},
+  {robe:['#252548','#ada7e6','#4c457f'],hair:'#171324',trim:'#423455',aura:232,skin:'#aeabe2'}
+];
+function makeGhostFace(kind,index){
+  const portrait=document.createElement('canvas');
+  portrait.width=148;portrait.height=184;
+  const pen=portrait.getContext('2d');
+  const rng=randomSource(7741+index*273);
+  function oval(x,y,rx,ry,fill,angle=0){
+    pen.beginPath();pen.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
+    pen.fillStyle=fill;pen.fill();
+  }
+  function path(points,fill){
+    pen.beginPath();pen.moveTo(...points[0]);
+    for(const point of points.slice(1)) pen.lineTo(...point);
+    pen.closePath();pen.fillStyle=fill;pen.fill();
+  }
+  function line(points,stroke,width=1){
+    pen.beginPath();pen.moveTo(...points[0]);
+    for(const point of points.slice(1)) pen.lineTo(...point);
+    pen.strokeStyle=stroke;pen.lineWidth=width;pen.lineCap='round';pen.stroke();
+  }
+  oval(75,85,67,83,kind.hair,-.04);
+  path([[0,184],[13,145],[50,125],[96,125],[137,150],[148,184]],kind.robe[2]);
+  path([[19,184],[40,142],[64,139],[72,172],[99,139],[129,155],[136,184]],kind.robe[1]);
+  path([[60,109],[91,109],[105,153],[83,174],[53,153]],'#54404f');
+  const skin=pen.createRadialGradient(74,59,8,73,87,70);
+  skin.addColorStop(0,kind.skin);skin.addColorStop(.65,kind.skin);skin.addColorStop(1,'#453644');
+  path([[25,48],[36,26],[61,16],[93,18],[118,42],[125,73],[115,114],
+    [100,138],[79,155],[58,148],[35,125],[23,90]],skin);
+  for(let i=0;i<720;i++){
+    const x=25+rng()*100,y=18+rng()*132;
+    if(((x-74)/50)**2+((y-81)/66)**2>1) continue;
+    pen.fillStyle=i%4===0?'#eee5d626':'#39233428';
+    pen.fillRect(x,y,1+rng()*2,1+rng()*3);
+  }
+  oval(49,74,22,17,'#403141',-.14);
+  oval(100,71,23,17,'#403141',.13);
+  oval(49,75,17,12,'#0b0810',-.18);
+  oval(100,73,18,12,'#0b0810',.19);
+  for(const [x,y,drop] of [[49,81,33],[100,78,41]]){
+    line([[x-10,y],[x-8,y+14],[x-12,y+drop]],'#751828',3);
+    line([[x+8,y],[x+11,y+18],[x+9,y+drop-7]],'#ad2635',2);
+    oval(x-11,y+drop,2.6,4,'#8b1527');
+  }
+  if(index!==0){
+    oval(49,75,10,6,'#e9dad0',-.16);
+    oval(46,75,3.6,5,index===3?'#d593f1':'#7d1e2b');
+    oval(46,74,1.8,2.4,'#160b14');
+  }
+  if(index===2){
+    line([[101,76],[109,89],[109,103],[119,115]],'#841b34',5);
+    line([[101,77],[105,92],[110,103],[118,114]],'#e44851',1.5);
+    oval(119,119,10,10,'#7e2638');oval(120,117,8,8,'#f1e4cf');
+    oval(122,117,4,4,'#39695a');oval(123,117,2,2,'#120d17');
+    line([[113,116],[117,116],[119,113]],'#c33a48',1);
+  }else{
+    oval(100,73,10,6,index===0?'#fff5e9':'#d9ccee',.18);
+    oval(index===0?102:98,73,3.8,5,index===3?'#c54fea':'#8b160e');
+    oval(99,73,1.5,2.4,'#0a080f');
+  }
+  path([[73,73],[63,104],[74,110],[88,104],[81,95]],'#71475a');
+  line([[64,104],[73,107],[81,104]],'#392330',2);
+  if(index===1){
+    path([[24,104],[55,118],[74,114],[91,118],[124,100],[99,132],[76,148],[49,135]],'#a02539');
+    path([[27,105],[55,122],[75,119],[94,122],[119,104],[96,135],[76,141],[51,132]],'#190912');
+    for(let x=46;x<107;x+=7) path([[x,120],[x+5,120],[x+3,128]],'#f0d9c5');
+    for(let x=53;x<99;x+=8) path([[x,134],[x+2,128],[x+6,137]],'#cab9ae');
+  }else{
+    const rx=index===3?14:22;
+    oval(75,126,rx,index===3?23:17,'#621d33');
+    oval(75,126,rx-4,index===3?19:13,'#130913');
+    for(let x=75-rx+7;x<75+rx-4;x+=5) pen.fillStyle='#e3d4ca',pen.fillRect(x,115,3,4);
+  }
+  line([[53,132],[60,144],[59,156]],'#963143',3);
+  line([[87,140],[85,154],[90,168]],'#a0263b',3);
+  if(index===3){
+    for(const x of [37,58,97,111]){
+      line([[x,90],[x-4,100],[x+1,111],[x-3,129]],'#512c59',2);
+      line([[x-5,103],[x+4,106]],'#c85e80',1);
+    }
+  }
+  const locks=index===0?[[5,39],[32,12],[49,27],[58,105],[43,135],[33,96],[25,155],[15,140]]:
+    [[4,36],[24,15],[49,9],[38,46],[26,84],[32,134],[17,155],[8,104]];
+  path(locks,kind.hair);
+  path([[99,13],[119,21],[138,45],[147,77],[143,152],[119,163],[127,105],[121,66]],kind.hair);
+  for(let i=0;i<23;i++){
+    const x=8+rng()*32;
+    line([[x+17,27-rng()*14],[x+3,59],[x,92],[x+5,119+rng()*32]],kind.trim,i%3===0?1.4:.55);
+    const right=117+rng()*23;
+    line([[right-16,25],[right-2,63],[right,100],[right-7,139+rng()*21]],kind.trim,.85);
+  }
+  for(let i=0;i<37;i++){
+    const x=26+rng()*102,y=84+rng()*72;
+    if(rng()<.54 && x>53 && x<95) continue;
+    oval(x,y,.5+rng()*1.2,.5+rng()*1.6,i%3?'#651325':'#d0383b');
+  }
+  return portrait.toDataURL();
+}
+
+function makeGhostSprite(kind,index){
   const sprite=document.createElement('canvas');
   sprite.width=36;sprite.height=57;
   const pen=sprite.getContext('2d');
@@ -651,11 +754,11 @@ function makeGhostSprite(){
     pen.closePath();pen.fillStyle=fill;pen.fill();
   }
   const cloth=pen.createLinearGradient(5,0,29,0);
-  cloth.addColorStop(0,'#646981');
-  cloth.addColorStop(.25,'#d2d2df');
-  cloth.addColorStop(.51,'#f1edf5');
-  cloth.addColorStop(.77,'#acafc1');
-  cloth.addColorStop(1,'#686d87');
+  cloth.addColorStop(0,kind.robe[0]);
+  cloth.addColorStop(.25,kind.robe[1]);
+  cloth.addColorStop(.51,kind.robe[1]);
+  cloth.addColorStop(.77,kind.robe[2]);
+  cloth.addColorStop(1,kind.robe[0]);
   shape([[12,12],[24,12],[28,17],[30,32],[34,42],[27,43],[25,36],[28,52],
     [23,55],[19,54],[15,57],[8,53],[11,36],[9,43],[2,42],[6,32],[8,18]],cloth);
   shape([[12,27],[15,34],[13,50],[10,52]],'#8d91a7');
@@ -664,19 +767,24 @@ function makeGhostSprite(){
   shape([[3,41],[8,42],[7,46],[4,45]],'#bda5ac');
   shape([[28,42],[33,41],[32,45],[29,46]],'#bda5ac');
   shape([[8,16],[9,8],[12,3],[17,1],[22,2],[26,5],[28,12],[28,21],
-    [25,30],[22,34],[20,32],[18,37],[15,34],[12,35],[10,28]],'#0b0b13');
+    [25,30],[22,34],[20,32],[18,37],[15,34],[12,35],[10,28]],kind.hair);
   shape([[11,9],[14,4],[17,3],[14,14],[14,24],[16,33],[13,30],[11,22]],'#262631');
   shape([[20,4],[23,6],[25,14],[25,23],[22,32],[23,20]],'#20212d');
   shape([[17,10],[18,4],[19,19],[18,32],[17,28]],'#151620');
+  if(index===1) shape([[11,36],[16,39],[14,47],[13,49]],'#5e1329');
+  if(index===2) shape([[25,26],[29,28],[28,34],[25,33]],'#e3dec8');
+  if(index===3) shape([[12,14],[18,12],[24,14],[18,18]],'#c5afeb');
   return sprite;
 }
-const ghostSprite=makeGhostSprite();
+const ghostSprites=ghostKinds.map(makeGhostSprite);
+const ghostFaces=ghostKinds.map(makeGhostFace);
 const boo=document.querySelector('#boo');
-boo.querySelector('img').src=ghostSprite.toDataURL();
+const booImage=boo.querySelector('img');
 let lastBoo=-Infinity;
-function showBoo(){
+function showBoo(kind=0){
   if(time-lastBoo<.67) return;
   lastBoo=time;
+  booImage.src=ghostFaces[kind];
   boo.classList.add('pop');
 }
 boo.addEventListener('animationend',event=>{
@@ -720,7 +828,9 @@ function drawGhosts(){
     if(x<-30||x>W+30) continue;
     const windingUp=!bright&&ghost.tell>0;
     const rushing=!bright&&ghost.dash>0;
-    const aura=windingUp||rushing?350:bright?195:258;
+    const kind=ghost.kind??0;
+    const ghostSprite=ghostSprites[kind];
+    const aura=windingUp||rushing?350:ghostKinds[kind].aura;
     halo(x,y-21,windingUp?37:25,aura,windingUp?.42:.16);
     if(windingUp) glyph('!',x,y-55,'#ffb194');
     if(rushing){
